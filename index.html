@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Robot Control Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+</head>
+<body class="bg-gray-900 text-white font-sans min-h-screen">
+
+    <div class="container mx-auto px-4 py-8">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-extrabold text-cyan-400 tracking-wider">ROBOT COMMAND SYSTEM</h1>
+            <p class="text-gray-400 mt-2">Realtime Monitoring & Control Panel via Firebase IoT</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="bg-gray-800 p-6 rounded-2xl border border-gray-700 shadow-xl text-center">
+                <h2 class="text-xl font-bold text-gray-200 mb-6 border-b border-gray-700 pb-2">ROBOT SYSTEM MODE</h2>
+                <div class="flex flex-col gap-4">
+                    <button onclick="setMode(0)" id="btnMode0" class="py-4 rounded-xl font-bold text-lg bg-gray-700 hover:bg-cyan-600 transition duration-200">🤖 MODE AUTO (LINE FOLLOWER)</button>
+                    <button onclick="setMode(1)" id="btnMode1" class="py-4 rounded-xl font-bold text-lg bg-gray-700 hover:bg-yellow-600 transition duration-200">🕹️ MODE MANUAL (REMOTE)</button>
+                    <button onclick="setMode(2)" id="btnMode2" class="py-4 rounded-xl font-bold text-lg bg-gray-700 hover:bg-red-600 transition duration-200">🛑 MODE STANDBY (STOP)</button>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 p-6 rounded-2xl border border-gray-700 shadow-xl">
+                <h2 class="text-xl font-bold text-gray-200 mb-6 border-b border-gray-700 pb-2">TELEMETRY MONITOR</h2>
+                
+                <div class="mb-6">
+                    <label class="text-sm text-gray-400 block mb-2 text-center">STATUS SENSOR GARIS (S1 - S5)</label>
+                    <div class="flex justify-center gap-3">
+                        <div id="sens1" class="w-10 h-10 rounded-lg bg-gray-600 border border-gray-500 transition duration-150 flex items-center justify-center font-bold">1</div>
+                        <div id="sens2" class="w-10 h-10 rounded-lg bg-gray-600 border border-gray-500 transition duration-150 flex items-center justify-center font-bold">2</div>
+                        <div id="sens3" class="w-10 h-10 rounded-lg bg-gray-600 border border-gray-500 transition duration-150 flex items-center justify-center font-bold">3</div>
+                        <div id="sens4" class="w-10 h-10 rounded-lg bg-gray-600 border border-gray-500 transition duration-150 flex items-center justify-center font-bold">4</div>
+                        <div id="sens5" class="w-10 h-10 rounded-lg bg-gray-600 border border-gray-500 transition duration-150 flex items-center justify-center font-bold">5</div>
+                    </div>
+                </div>
+
+                <div class="bg-gray-900 p-4 rounded-xl text-center border border-gray-700">
+                    <span class="text-sm text-gray-400 block uppercase">Jarak Penghalang</span>
+                    <span id="txtJarak" class="text-5xl font-black text-cyan-400">0</span> <span class="text-xl text-gray-400">cm</span>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 p-6 rounded-2xl border border-gray-700 shadow-xl flex flex-col justify-between">
+                <h2 class="text-xl font-bold text-gray-200 mb-4 border-b border-gray-700 pb-2">MANUAL STEERING WHEEL</h2>
+                
+                <div class="grid grid-cols-3 gap-3 max-w-[260px] mx-auto mb-4">
+                    <div></div>
+                    <button onclick="drive('maju')" class="h-16 rounded-xl bg-cyan-600 text-2xl font-bold active:bg-cyan-800">▲</button>
+                    <div></div>
+                    <button onclick="drive('kiri')" class="h-16 rounded-xl bg-cyan-600 text-2xl font-bold active:bg-cyan-800">◀</button>
+                    <button onclick="drive('stop')" class="h-16 rounded-xl bg-red-600 text-xl font-bold active:bg-red-800">■</button>
+                    <button onclick="drive('kanan')" class="h-16 rounded-xl bg-cyan-600 text-2xl font-bold active:bg-cyan-800">▶</button>
+                    <div></div>
+                    <button onclick="drive('mundur')" class="h-16 rounded-xl bg-cyan-600 text-2xl font-bold active:bg-cyan-800">▼</button>
+                    <div></div>
+                </div>
+                <p class="text-xs text-gray-500 text-center">Tombol kemudi aktif otomatis saat masuk ke dalam MODE MANUAL.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Kredensial Unik Firebase Proyek Kamu (Sudah Terpasang Sempurna)
+        const firebaseConfig = {
+            apiKey: "AIzaSyBnXPLyyXwkIM9l2C-txvy0o55FgQbc0rU",
+            authDomain: "robot-line-follower.firebaseapp.com",
+            databaseURL: "https://robot-line-follower-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "robot-line-follower",
+            storageBucket: "robot-line-follower.firebasestorage.app",
+            messagingSenderId: "243635063947",
+            appId: "1:243635063947:web:28ffdad8b596e4a15f588e"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // Mengambil update telemetri sensor secara realtime dari Firebase Cloud
+        db.ref("/robot/telemetri").on("value", (snapshot) => {
+            const data = snapshot.val();
+            if(!data) return;
+
+            document.getElementById("txtJarak").innerText = data.jarak;
+
+            const sensStr = data.sensor || "00000";
+            for(let i=0; i<5; i++) {
+                const el = document.getElementById("sens" + (i+1));
+                if(sensStr[i] === "1") {
+                    el.classList.remove("bg-gray-600", "text-white");
+                    el.classList.add("bg-cyan-400", "text-gray-900"); 
+                } else {
+                    el.classList.remove("bg-cyan-400", "text-gray-900");
+                    el.classList.add("bg-gray-600", "text-white");
+                }
+            }
+        });
+
+        // Sinkronisasi pewarnaan tombol aktif berdasarkan mode sistem di Firebase
+        db.ref("/robot/mode").on("value", (snapshot) => {
+            const val = snapshot.val();
+            [0, 1, 2].forEach(m => document.getElementById("btnMode" + m).classList.remove("bg-cyan-500", "bg-yellow-500", "bg-red-500"));
+            if(val == 0) document.getElementById("btnMode0").classList.add("bg-cyan-500");
+            if(val == 1) document.getElementById("btnMode1").classList.add("bg-yellow-500");
+            if(val == 2) document.getElementById("btnMode2").classList.add("bg-red-500");
+        });
+
+        function setMode(m) { db.ref("/robot/mode").set(m); }
+
+        function drive(arah) {
+            let skiri=0, skanan=0, dkiri=1, dkanan=1;
+            if(arah === 'maju')   { skiri=180; skanan=180; dkiri=1; dkanan=1; }
+            if(arah === 'mundur') { skiri=150; skanan=150; dkiri=0; dkanan=0; }
+            if(arah === 'kiri')   { skiri=50;  skanan=180; dkiri=1; dkanan=1; }
+            if(arah === 'kanan')  { skiri=180; skanan=50;  dkiri=1; dkanan=1; }
+            if(arah === 'stop')   { skiri=0;   skanan=0;   dkiri=1; dkanan=1; }
+            
+            db.ref("/robot/manual").set({ skiri, skanan, dkiri, dkanan });
+        }
+    </script>
+</body>
+</html>
